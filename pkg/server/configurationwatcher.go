@@ -3,13 +3,16 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"reflect"
+	"slices"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/traefik/traefik/v3/pkg/config/dynamic"
 	"github.com/traefik/traefik/v3/pkg/observability/logs"
 	"github.com/traefik/traefik/v3/pkg/provider"
+	"github.com/traefik/traefik/v3/pkg/ready"
 	"github.com/traefik/traefik/v3/pkg/safe"
 	"github.com/traefik/traefik/v3/pkg/tls"
 	"github.com/traefik/traefik/v3/pkg/types"
@@ -31,6 +34,8 @@ type ConfigurationWatcher struct {
 	configurationListeners []func(dynamic.Configuration)
 
 	configurationTransformers []func(context.Context, dynamic.Configurations) dynamic.Configurations
+
+	readiness *ready.Tracker
 
 	routinesPool *safe.Pool
 }
@@ -77,6 +82,12 @@ func (c *ConfigurationWatcher) AddTransformer(transformer func(context.Context, 
 	c.configurationTransformers = append(c.configurationTransformers, transformer)
 }
 
+// SetReadinessTracker installs the startup-readiness tracker.
+// It must be called before Start.
+func (c *ConfigurationWatcher) SetReadinessTracker(tracker *ready.Tracker) {
+	c.readiness = tracker
+}
+
 func (c *ConfigurationWatcher) startProviderAggregator() {
 	log.Info().Msgf("Starting provider aggregator %T", c.providerAggregator)
 
@@ -120,6 +131,13 @@ func (c *ConfigurationWatcher) receiveConfigurations(ctx context.Context) {
 				}
 
 				logger := log.Ctx(ctx).With().Str(logs.ProviderName, configMsg.ProviderName).Logger()
+
+				// Readiness must see the configurations skipped below,
+				// as a provider with nothing to configure still sends its initial configuration.
+				if c.readiness != nil {
+					empty := configMsg.Configuration == nil || isEmptyConfiguration(configMsg.Configuration)
+					c.readiness.ConfigurationReceived(configMsg.ProviderName, !empty)
+				}
 
 				if configMsg.Configuration == nil {
 					logger.Debug().Msg("Skipping nil configuration")
@@ -187,6 +205,11 @@ func (c *ConfigurationWatcher) applyConfigurations(ctx context.Context) {
 
 			for _, listener := range c.configurationListeners {
 				listener(conf)
+			}
+
+			// The listeners are synchronous, so the routers built from newConfigs are now serving requests.
+			if c.readiness != nil {
+				c.readiness.ConfigurationApplied(slices.Collect(maps.Keys(newConfigs)))
 			}
 
 			lastConfigurations = newConfigs

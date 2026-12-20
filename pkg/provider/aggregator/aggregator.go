@@ -3,6 +3,8 @@ package aggregator
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -65,6 +67,9 @@ type ProviderAggregator struct {
 	fileProvider              provider.Provider
 	providers                 []provider.Provider
 	providersThrottleDuration time.Duration
+
+	// failedProviders are kept for readiness, which must wait for them as their configuration never loads.
+	failedProviders []provider.Provider
 }
 
 // NewProviderAggregator returns an aggregate of all the providers configured in the static configuration.
@@ -154,6 +159,7 @@ func NewProviderAggregator(conf static.Providers) *ProviderAggregator {
 func (p *ProviderAggregator) AddProvider(provider provider.Provider) error {
 	err := provider.Init()
 	if err != nil {
+		p.failedProviders = append(p.failedProviders, provider)
 		return err
 	}
 
@@ -223,4 +229,27 @@ func (p *ProviderAggregator) launchProvider(configurationChan chan<- dynamic.Mes
 		log.Error().Err(err).Msgf("Cannot start the provider %T", prd)
 		return
 	}
+}
+
+// InitialConfigurationProviderNames returns the names of the providers whose initial configuration readiness waits for,
+// including the providers that failed to initialize, so that Traefik does not become ready without their configuration.
+func (p *ProviderAggregator) InitialConfigurationProviderNames() []string {
+	names := make(map[string]struct{})
+
+	for _, prd := range slices.Concat([]provider.Provider{p.fileProvider, p.internalProvider}, p.providers, p.failedProviders) {
+		initialProvider, ok := prd.(provider.InitialConfigurationProvider)
+		if !ok {
+			continue
+		}
+
+		name := initialProvider.InitialConfigurationProviderName()
+		if name == "" {
+			// A provider that failed to initialize might not know its name yet.
+			name = fmt.Sprintf("%T", prd)
+		}
+
+		names[name] = struct{}{}
+	}
+
+	return slices.Sorted(maps.Keys(names))
 }

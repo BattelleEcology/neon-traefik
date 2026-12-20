@@ -95,3 +95,8 @@ func (p *Provider) Init() error {
 
 	return p.Provider.Init(redis.StoreName, ProviderName, config)
 }
+
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return ProviderName
+}

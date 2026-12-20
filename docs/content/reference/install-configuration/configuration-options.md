@@ -520,6 +520,9 @@ THIS FILE MUST NOT BE EDITED BY HAND
 | <a id="opt-providers-zookeeper-password" href="#opt-providers-zookeeper-password" title="#opt-providers-zookeeper-password">providers.zookeeper.password</a> | Password for authentication. | |
 | <a id="opt-providers-zookeeper-rootkey" href="#opt-providers-zookeeper-rootkey" title="#opt-providers-zookeeper-rootkey">providers.zookeeper.rootkey</a> | Root key used for KV store. | traefik |
 | <a id="opt-providers-zookeeper-username" href="#opt-providers-zookeeper-username" title="#opt-providers-zookeeper-username">providers.zookeeper.username</a> | Username for authentication. | |
+| <a id="opt-ready" href="#opt-ready" title="#opt-ready">ready</a> | Enable readiness. | false |
+| <a id="opt-ready-entrypoint" href="#opt-ready-entrypoint" title="#opt-ready-entrypoint">ready.entrypoint</a> | EntryPoint | traefik |
+| <a id="opt-ready-manualrouting" href="#opt-ready-manualrouting" title="#opt-ready-manualrouting">ready.manualrouting</a> | Manual routing | false |
 | <a id="opt-serverstransport-ciphersuites" href="#opt-serverstransport-ciphersuites" title="#opt-serverstransport-ciphersuites">serverstransport.ciphersuites</a> | Defines the cipher suites to use when contacting backend servers. | |
 | <a id="opt-serverstransport-curvepreferences" href="#opt-serverstransport-curvepreferences" title="#opt-serverstransport-curvepreferences">serverstransport.curvepreferences</a> | Defines the key exchanges to offer when contacting backend servers. | |
 | <a id="opt-serverstransport-forwardingtimeouts-dialtimeout" href="#opt-serverstransport-forwardingtimeouts-dialtimeout" title="#opt-serverstransport-forwardingtimeouts-dialtimeout">serverstransport.forwardingtimeouts.dialtimeout</a> | The amount of time to wait until a connection to a backend server can be established. If zero, no timeout exists. | 30 |

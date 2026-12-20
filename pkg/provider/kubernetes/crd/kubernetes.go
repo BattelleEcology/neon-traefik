@@ -95,6 +95,11 @@ func (p *Provider) Init() error {
 	return nil
 }
 
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return ProviderName
+}
+
 // Provide allows the k8s provider to provide configurations to traefik
 // using the given configuration channel.
 func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.Pool) error {
@@ -145,6 +150,19 @@ func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.
 				eventsChan = throttledChan
 			}
 
+			sendConfiguration := func() {
+				conf := p.BuildConfiguration(ctxLog, k8sClient)
+
+				configurationChan <- dynamic.Message{
+					ProviderName:  ProviderName,
+					Configuration: conf,
+				}
+			}
+
+			// The caches are synced once WatchAll returns. The configuration is sent right away,
+			// as readiness waits for it, and no event comes when there is no resource to watch.
+			sendConfiguration()
+
 			for {
 				select {
 				case <-ctxPool.Done():
@@ -153,12 +171,7 @@ func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.
 					// Note that event is the *first* event that came in during this throttling interval -- if we're hitting our throttle, we may have dropped events.
 					// This is fine, because we don't treat different event types differently.
 					// But if we do in the future, we'll need to track more information about the dropped events.
-					conf := p.BuildConfiguration(ctxLog, k8sClient)
-
-					configurationChan <- dynamic.Message{
-						ProviderName:  ProviderName,
-						Configuration: conf,
-					}
+					sendConfiguration()
 
 					// If we're throttling,
 					// we sleep here for the throttle duration to enforce that we don't refresh faster than our throttle.

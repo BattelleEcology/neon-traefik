@@ -41,6 +41,7 @@ import (
 	"github.com/traefik/traefik/v3/pkg/provider/traefik"
 	"github.com/traefik/traefik/v3/pkg/proxy"
 	"github.com/traefik/traefik/v3/pkg/proxy/httputil"
+	"github.com/traefik/traefik/v3/pkg/ready"
 	"github.com/traefik/traefik/v3/pkg/redactor"
 	"github.com/traefik/traefik/v3/pkg/safe"
 	"github.com/traefik/traefik/v3/pkg/server"
@@ -137,6 +138,10 @@ func runCmd(staticConfiguration *static.Configuration) error {
 
 	if staticConfiguration.Ping != nil {
 		staticConfiguration.Ping.WithContext(ctx)
+	}
+
+	if staticConfiguration.Ready != nil {
+		staticConfiguration.Ready.WithContext(ctx)
 	}
 
 	svr.Start(ctx)
@@ -328,6 +333,17 @@ func setupServer(staticConfiguration *static.Configuration) (*server.Server, err
 		"internal",
 		staticConfiguration.Core != nil && staticConfiguration.Core.StrictTLSOptions,
 	)
+
+	// Readiness
+
+	if staticConfiguration.Ready != nil {
+		providerNames := providerAggregator.InitialConfigurationProviderNames()
+		log.Info().Strs("providers", providerNames).Msg("Traefik will be ready once the initial configuration of these providers is applied")
+
+		readyTracker := ready.NewTracker(providerNames)
+		staticConfiguration.Ready.SetTracker(readyTracker)
+		watcher.SetReadinessTracker(readyTracker)
+	}
 
 	// TLS
 	watcher.AddListener(func(conf dynamic.Configuration) {

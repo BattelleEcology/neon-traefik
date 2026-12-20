@@ -98,6 +98,11 @@ func (p *Provider) Init() error {
 	return p.Provider.Init(consul.StoreName, p.name, config)
 }
 
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return p.name
+}
+
 // Namespace returns the namespace of the Consul provider.
 func (p *Provider) Namespace() string {
 	return p.namespace

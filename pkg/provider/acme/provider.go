@@ -214,6 +214,12 @@ func (p *Provider) Init() error {
 	return nil
 }
 
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+// Readiness waits for the certificates loaded from the storage, not for the certificates still to be resolved.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return p.ResolverName + resolverSuffix
+}
+
 func isAccountMatchingCaServer(ctx context.Context, accountURI, serverURI string) bool {
 	logger := log.Ctx(ctx)
 
@@ -886,7 +892,7 @@ func deleteUnnecessaryDomains(ctx context.Context, domains []types.Domain) []typ
 
 func (p *Provider) buildMessage() dynamic.Message {
 	conf := dynamic.Message{
-		ProviderName: p.ResolverName + ".acme",
+		ProviderName: p.ResolverName + resolverSuffix,
 		Configuration: &dynamic.Configuration{
 			HTTP: &dynamic.HTTPConfiguration{
 				Routers:     map[string]*dynamic.Router{},

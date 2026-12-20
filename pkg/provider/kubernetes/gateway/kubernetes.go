@@ -285,6 +285,11 @@ func (p *Provider) InitWithClient(client *Client) error {
 	return nil
 }
 
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return ProviderName
+}
+
 // Provide allows the k8s provider to provide configurations to traefik using the given configuration channel.
 func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.Pool) error {
 	logger := log.With().Str(logs.ProviderName, ProviderName).Logger()
@@ -314,6 +319,28 @@ func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.
 				eventsChan = throttledChan
 			}
 
+			sendConfiguration := func() {
+				conf, statusReport, err := p.BuildConfiguration(ctxLog)
+				if err != nil {
+					logger.Error().Err(err).Msg("Unable to load configuration from Gateways")
+				} else {
+					configurationChan <- dynamic.Message{
+						ProviderName:  ProviderName,
+						Configuration: conf,
+					}
+
+					// Flush regardless of whether the dynamic configuration changed: the
+					// statusReport is independent of confHash and may carry writes even
+					// when the data plane has nothing new to consume (e.g. a GatewayClass
+					// that's now Accepted but has no Gateway pointing at it yet).
+					statusReport.Flush(ctxLog, p.k8sClient)
+				}
+			}
+
+			// The caches are synced once WatchAll returns. The configuration is sent right away,
+			// as readiness waits for it, and no event comes when there is no resource to watch.
+			sendConfiguration()
+
 			for {
 				select {
 				case <-ctxPool.Done():
@@ -322,21 +349,7 @@ func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.
 					// Note that event is the *first* event that came in during this throttling interval -- if we're hitting our throttle, we may have dropped events.
 					// This is fine, because we don't treat different event types differently.
 					// But if we do in the future, we'll need to track more information about the dropped events.
-					conf, statusReport, err := p.BuildConfiguration(ctxLog)
-					if err != nil {
-						logger.Error().Err(err).Msg("Unable to load configuration from Gateways")
-					} else {
-						configurationChan <- dynamic.Message{
-							ProviderName:  ProviderName,
-							Configuration: conf,
-						}
-
-						// Flush regardless of whether the dynamic configuration changed: the
-						// statusReport is independent of confHash and may carry writes even
-						// when the data plane has nothing new to consume (e.g. a GatewayClass
-						// that's now Accepted but has no Gateway pointing at it yet).
-						statusReport.Flush(ctxLog, p.k8sClient)
-					}
+					sendConfiguration()
 
 					// If we're throttling,
 					// we sleep here for the throttle duration to enforce that we don't refresh faster than our throttle.

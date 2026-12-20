@@ -49,3 +49,8 @@ func (p *Provider) Init() error {
 
 	return p.Provider.Init(etcdv3.StoreName, ProviderName, config)
 }
+
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return ProviderName
+}

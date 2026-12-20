@@ -23,3 +23,14 @@ type NamespacedProvider interface {
 	// Namespace returns the specific namespace this provider instance is configured for.
 	Namespace() string
 }
+
+// InitialConfigurationProvider is implemented by the providers that readiness waits for.
+// Such a provider sends a configuration, even an empty one, as soon as it has loaded its initial configuration.
+// A provider that sends configurations only when an external event occurs, like the REST provider,
+// must not implement it, otherwise Traefik would not become ready until that event occurs.
+type InitialConfigurationProvider interface {
+	Provider
+
+	// InitialConfigurationProviderName returns the ProviderName of the dynamic.Message the provider sends.
+	InitialConfigurationProviderName() string
+}

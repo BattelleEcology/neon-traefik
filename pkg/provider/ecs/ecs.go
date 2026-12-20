@@ -107,6 +107,11 @@ func (p *Provider) Init() error {
 	return nil
 }
 
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return ProviderName
+}
+
 // Provide configuration to traefik from ECS.
 func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.Pool) error {
 	pool.GoCtx(func(routineCtx context.Context) {
@@ -195,7 +200,7 @@ func (p *Provider) loadConfiguration(ctx context.Context, client *awsClient, con
 	}
 
 	configurationChan <- dynamic.Message{
-		ProviderName:  "ecs",
+		ProviderName:  ProviderName,
 		Configuration: p.buildConfiguration(ctx, instances),
 	}
 

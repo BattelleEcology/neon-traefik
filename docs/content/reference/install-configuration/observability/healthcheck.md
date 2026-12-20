@@ -85,3 +85,76 @@ ping:
 ```bash tab="CLI"
 --ping.terminatingStatusCode=204
 ```
+
+## Ready
+
+Enable the `/ready` readiness URL with the command-line `--ready` or the config file option `[ready]`.
+
+The `entryPoint` option sets the entry point that serves `/ready`, and defaults to `traefik` (port `8080`).
+
+| Path    | Method        | Description                                                                                         |
+|---------|---------------|-----------------------------------------------------------------------------------------------------|
+| <a id="opt-ready" href="#opt-ready" title="#opt-ready">`/ready`</a> | `GET`, `HEAD` | An endpoint to check whether Traefik has applied the initial routing configuration of its providers. Returns a code `200` once Traefik is ready, and a code `503` otherwise. |
+
+Traefik is ready once each provider that loads routing configuration at startup has sent its initial routing configuration, and Traefik has applied that configuration to its routers.
+Traefik checks readiness at startup only. Once `/ready` returns `200`, later changes of the routing configuration don't make it return `503` again.
+During a graceful shutdown, `/ready` returns `503`, so that load balancers stop sending requests to Traefik.
+
+In Kubernetes, use `/ready` as the readiness probe of the Traefik pods,
+so that a pod receives requests only once it has loaded the routing configuration from the Kubernetes resources:
+
+```yaml
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 8080
+```
+
+### Configuration Example
+
+```yaml tab="File (YAML)"
+ready: {}
+```
+
+```toml tab="File (TOML)"
+[ready]
+```
+
+```bash tab="CLI"
+--ready=true
+```
+
+### Configuration Options
+
+| Field | Description | Default | Required |
+|:------|:------------|:--------|:---------|
+| <a id="opt-ready-entryPoint" href="#opt-ready-entryPoint" title="#opt-ready-entryPoint">`ready.entryPoint`</a> | Name of the entry point that serves `/ready`, for example `traefik`. | traefik | No |
+| <a id="opt-ready-manualRouting" href="#opt-ready-manualRouting" title="#opt-ready-manualRouting">`ready.manualRouting`</a> | Disables the default `/ready` router when set to `true`, so that you can define your own router for the `ready@internal` service. | false | No |
+
+### Providers Traefik Waits For
+
+Traefik waits for the initial routing configuration of the following providers, when they're enabled:
+Kubernetes Gateway API, Kubernetes CRD, Kubernetes Ingress, Kubernetes Ingress NGINX, Knative, Docker, Swarm, Nomad, Consul, Consul Catalog, Redis, etcd, ZooKeeper, File, ECS, and HTTP.
+Traefik also waits for the certificates that each ACME certificate resolver loads from its storage.
+
+Traefik doesn't wait for the REST provider and the Tailscale certificate resolvers, as they send routing configuration only after an external event.
+Traefik doesn't wait for plugin providers either.
+
+As long as a provider can't load its initial routing configuration, `/ready` returns `503`, and the response body lists that provider.
+For example, Traefik isn't ready while the Kubernetes API server is unreachable.
+When a provider fails to start, for example because of an invalid provider option, Traefik isn't ready until you fix the option and restart Traefik.
+
+### Response Body
+
+`/ready` returns a JSON object, for example:
+
+```text
+{"ready":false,"pendingProviders":["kubernetescrd"],"pendingApply":["file"]}
+```
+
+| Field | Description |
+|:------|:------------|
+| <a id="opt-ready-2" href="#opt-ready-2" title="#opt-ready-2">`ready`</a> | `true` once Traefik is ready, `false` otherwise. |
+| <a id="opt-terminating" href="#opt-terminating" title="#opt-terminating">`terminating`</a> | `true` during a graceful shutdown. Absent otherwise. |
+| <a id="opt-pendingProviders" href="#opt-pendingProviders" title="#opt-pendingProviders">`pendingProviders`</a> | Names of the providers that haven't sent their initial routing configuration yet, for example `kubernetescrd`. Absent when every provider has sent it. |
+| <a id="opt-pendingApply" href="#opt-pendingApply" title="#opt-pendingApply">`pendingApply`</a> | Names of the providers whose initial routing configuration Traefik hasn't applied yet. Absent when Traefik has applied every initial routing configuration. |

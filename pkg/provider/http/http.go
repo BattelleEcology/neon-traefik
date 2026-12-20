@@ -78,6 +78,11 @@ func (p *Provider) Init() error {
 	return nil
 }
 
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return ProviderName
+}
+
 // Provide allows the provider to provide configurations to traefik using the given configuration channel.
 func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.Pool) error {
 	pool.GoCtx(func(routineCtx context.Context) {
@@ -142,7 +147,7 @@ func (p *Provider) updateConfiguration(configurationChan chan<- dynamic.Message)
 	}
 
 	configurationChan <- dynamic.Message{
-		ProviderName:  "http",
+		ProviderName:  ProviderName,
 		Configuration: configuration,
 	}
 

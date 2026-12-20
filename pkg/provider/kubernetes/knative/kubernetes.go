@@ -71,6 +71,11 @@ func (p *Provider) Init() error {
 	return nil
 }
 
+// InitialConfigurationProviderName returns the provider name that readiness waits for.
+func (p *Provider) InitialConfigurationProviderName() string {
+	return ProviderName
+}
+
 // Provide allows the knative provider to provide configurations to traefik using the given configuration channel.
 func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.Pool) error {
 	logger := log.With().Str(logs.ProviderName, ProviderName).Logger()
@@ -96,6 +101,32 @@ func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.
 				eventsChan = throttledChan
 			}
 
+			sendConfiguration := func() {
+				conf, ingressStatuses := p.loadConfiguration(ctxLog)
+
+				configurationChan <- dynamic.Message{
+					ProviderName:  ProviderName,
+					Configuration: conf,
+				}
+
+				// If we're throttling,
+				// we sleep here for the throttle duration to enforce that we don't refresh faster than our throttle.
+				// time.Sleep returns immediately if p.ThrottleDuration is 0 (no throttle).
+				time.Sleep(throttleDuration)
+
+				// Updating the ingress status after the throttleDuration allows to wait to make sure that the dynamic conf is updated before updating the status.
+				// This is needed for the conformance tests to pass, for example.
+				for _, ingress := range ingressStatuses {
+					if err := p.updateKnativeIngressStatus(ctxLog, ingress); err != nil {
+						logger.Error().Err(err).Msgf("Error updating status for Ingress %s/%s", ingress.Namespace, ingress.Name)
+					}
+				}
+			}
+
+			// The caches are synced once WatchAll returns. The configuration is sent right away,
+			// as readiness waits for it, and no event comes when there is no resource to watch.
+			sendConfiguration()
+
 			for {
 				select {
 				case <-ctxPool.Done():
@@ -104,25 +135,7 @@ func (p *Provider) Provide(configurationChan chan<- dynamic.Message, pool *safe.
 					// Note that event is the *first* event that came in during this throttling interval -- if we're hitting our throttle, we may have dropped events.
 					// This is fine, because we don't treat different event types differently.
 					// But if we do in the future, we'll need to track more information about the dropped events.
-					conf, ingressStatuses := p.loadConfiguration(ctxLog)
-
-					configurationChan <- dynamic.Message{
-						ProviderName:  ProviderName,
-						Configuration: conf,
-					}
-
-					// If we're throttling,
-					// we sleep here for the throttle duration to enforce that we don't refresh faster than our throttle.
-					// time.Sleep returns immediately if p.ThrottleDuration is 0 (no throttle).
-					time.Sleep(throttleDuration)
-
-					// Updating the ingress status after the throttleDuration allows to wait to make sure that the dynamic conf is updated before updating the status.
-					// This is needed for the conformance tests to pass, for example.
-					for _, ingress := range ingressStatuses {
-						if err := p.updateKnativeIngressStatus(ctxLog, ingress); err != nil {
-							logger.Error().Err(err).Msgf("Error updating status for Ingress %s/%s", ingress.Namespace, ingress.Name)
-						}
-					}
+					sendConfiguration()
 				}
 			}
 		}
