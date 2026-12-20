@@ -40,6 +40,7 @@ type Middleware struct {
 	EncodedCharacters *EncodedCharacters `json:"encodedCharacters,omitempty" toml:"encodedCharacters,omitempty" yaml:"encodedCharacters,omitempty" export:"true"`
 	Errors            *ErrorPage         `json:"errors,omitempty" toml:"errors,omitempty" yaml:"errors,omitempty" export:"true"`
 	RateLimit         *RateLimit         `json:"rateLimit,omitempty" toml:"rateLimit,omitempty" yaml:"rateLimit,omitempty" export:"true"`
+	NeonAPIRateLimit  *NeonAPIRateLimit  `json:"neonAPIRateLimit,omitempty" toml:"neonAPIRateLimit,omitempty" yaml:"neonAPIRateLimit,omitempty" export:"true"`
 	RedirectRegex     *RedirectRegex     `json:"redirectRegex,omitempty" toml:"redirectRegex,omitempty" yaml:"redirectRegex,omitempty" export:"true"`
 	RedirectScheme    *RedirectScheme    `json:"redirectScheme,omitempty" toml:"redirectScheme,omitempty" yaml:"redirectScheme,omitempty" export:"true"`
 	BasicAuth         *BasicAuth         `json:"basicAuth,omitempty" toml:"basicAuth,omitempty" yaml:"basicAuth,omitempty" export:"true"`
@@ -713,6 +714,240 @@ func (r *Redis) SetDefaults() {
 
 	defaultDialTimeout := ptypes.Duration(5 * time.Second)
 	r.DialTimeout = &defaultDialTimeout
+}
+
+// +k8s:deepcopy-gen=true
+
+// NeonAPIRateLimitAuthService holds the auth service configuration for NeonAPIRateLimit.
+type NeonAPIRateLimitAuthService struct {
+	// ServiceUrl is the URL of the authentication service.
+	ServiceUrl string `json:"serviceUrl,omitempty" toml:"serviceUrl,omitempty" yaml:"serviceUrl,omitempty"`
+	// TokenVerifyEndpoint is the path of the token verification endpoint.
+	TokenVerifyEndpoint string `json:"tokenVerifyEndpoint,omitempty" toml:"tokenVerifyEndpoint,omitempty" yaml:"tokenVerifyEndpoint,omitempty"`
+	// TokenHeader is the header name used to pass the API token to the verification endpoint.
+	TokenHeader string `json:"tokenHeader,omitempty" toml:"tokenHeader,omitempty" yaml:"tokenHeader,omitempty"`
+	// Retry holds the retry configuration of the requests to the auth service.
+	Retry *NeonAPIRateLimitRetry `json:"retry,omitempty" toml:"retry,omitempty" yaml:"retry,omitempty"`
+	// Tracing defines whether to trace the requests to the auth service, when tracing is enabled.
+	Tracing bool `json:"tracing,omitempty" toml:"tracing,omitempty" yaml:"tracing,omitempty"`
+}
+
+// SetDefaults sets the default values on a NeonAPIRateLimitAuthService.
+func (r *NeonAPIRateLimitAuthService) SetDefaults() {
+	retry := &NeonAPIRateLimitRetry{}
+	retry.SetDefaults()
+	r.Retry = retry
+}
+
+// +k8s:deepcopy-gen=true
+
+// NeonAPIRateLimitRetry holds the retry configuration of the requests to the auth service.
+type NeonAPIRateLimitRetry struct {
+	// MaxAttempts is the maximum number of attempts of a request, including the first one.
+	// It defaults to 4, and 1 disables the retries.
+	MaxAttempts int `json:"maxAttempts,omitempty" toml:"maxAttempts,omitempty" yaml:"maxAttempts,omitempty"`
+	// InitialInterval is the wait time before the first retry, doubled for each following retry,
+	// with a random jitter of up to half of the wait time.
+	// It defaults to 100ms.
+	InitialInterval ptypes.Duration `json:"initialInterval,omitempty" toml:"initialInterval,omitempty" yaml:"initialInterval,omitempty"`
+	// MaxInterval is the maximum wait time between two attempts.
+	// A Retry-After response header delays the next attempt, and stops the retries when longer.
+	// It defaults to 5s.
+	MaxInterval ptypes.Duration `json:"maxInterval,omitempty" toml:"maxInterval,omitempty" yaml:"maxInterval,omitempty"`
+	// AttemptTimeout is the maximum duration of each attempt, so that a slow attempt can be retried.
+	// It defaults to 0, which only bounds the attempts by the overall timeout.
+	AttemptTimeout ptypes.Duration `json:"attemptTimeout,omitempty" toml:"attemptTimeout,omitempty" yaml:"attemptTimeout,omitempty"`
+}
+
+// SetDefaults sets the default values on a NeonAPIRateLimitRetry.
+func (r *NeonAPIRateLimitRetry) SetDefaults() {
+	r.MaxAttempts = 4
+	r.InitialInterval = ptypes.Duration(100 * time.Millisecond)
+	r.MaxInterval = ptypes.Duration(5 * time.Second)
+}
+
+// +k8s:deepcopy-gen=true
+
+// NeonAPIRateLimitRedisTls holds the Redis TLS configuration for NeonAPIRateLimit.
+type NeonAPIRateLimitRedisTls struct {
+	// Verify defines whether to verify the Redis server certificate.
+	// It defaults to true when a CA is configured, false otherwise.
+	Verify *bool `json:"verify,omitempty" toml:"verify,omitempty" yaml:"verify,omitempty"`
+	// UseMTls defines whether to present a client certificate to Redis.
+	UseMTls bool `json:"useMTls,omitempty" toml:"useMTls,omitempty" yaml:"useMTls,omitempty"`
+	// Ca is the certificate authority certificate, or the path to a file containing it.
+	Ca string `json:"-" toml:"ca,omitempty" yaml:"ca,omitempty"`
+	// Cert is the client certificate used for mTLS, or the path to a file containing it.
+	Cert string `json:"-" toml:"cert,omitempty" yaml:"cert,omitempty"`
+	// Key is the client private key used for mTLS, or the path to a file containing it.
+	Key string `json:"-" toml:"key,omitempty" yaml:"key,omitempty"`
+}
+
+// SetDefaults sets the default values on a NeonAPIRateLimitRedisTls.
+func (r *NeonAPIRateLimitRedisTls) SetDefaults() {
+	r.UseMTls = false
+}
+
+// +k8s:deepcopy-gen=true
+
+// NeonAPIRateLimitRedisStorage holds the Redis storage configuration for the NeonAPIRateLimit.
+type NeonAPIRateLimitRedisStorage struct {
+	// Encrypt defines whether to encrypt the API tokens used in the Redis keys.
+	Encrypt bool `json:"encrypt,omitempty" toml:"encrypt,omitempty" yaml:"encrypt,omitempty"`
+	// Keyset is the Tink keyset in JSON, or the path to a file containing it.
+	// When empty, a random keyset is generated in memory and is not shared with other instances.
+	Keyset string `json:"-" toml:"keyset,omitempty" yaml:"keyset,omitempty"`
+}
+
+// SetDefaults sets the default values on a NeonAPIRateLimitRedisStorage.
+func (r *NeonAPIRateLimitRedisStorage) SetDefaults() {
+	r.Encrypt = false
+}
+
+// +k8s:deepcopy-gen=true
+
+// NeonAPIRateLimitRedis holds the Redis configuration for NeonAPIRateLimit.
+type NeonAPIRateLimitRedis struct {
+	// Host is the Redis host to connect to.
+	Host string `json:"host,omitempty" toml:"host,omitempty" yaml:"host,omitempty"`
+	// Port is the Redis port to connect to.
+	// It defaults to 6379.
+	Port int `json:"port,omitempty" toml:"port,omitempty" yaml:"port,omitempty"`
+	// Database is the Redis database to connect to.
+	Database int `json:"database,omitempty" toml:"database,omitempty" yaml:"database,omitempty"`
+	// KeyPrefix is the prefix to assign to rate limiting state in Redis.
+	KeyPrefix string `json:"keyPrefix,omitempty" toml:"keyPrefix,omitempty" yaml:"keyPrefix,omitempty"`
+	// Username is the name of the Redis user to connect with.
+	Username string `json:"-" toml:"username,omitempty" yaml:"username,omitempty"`
+	// Password is the password of the Redis user to connect with.
+	Password string `json:"-" toml:"password,omitempty" yaml:"password,omitempty"`
+	// UseTls defines whether to use TLS when connecting to Redis.
+	UseTls bool `json:"useTls,omitempty" toml:"useTls,omitempty" yaml:"useTls,omitempty"`
+	// Tls holds the TLS configuration options.
+	Tls *NeonAPIRateLimitRedisTls `json:"tls,omitempty" toml:"tls,omitempty" yaml:"tls,omitempty"`
+	// Storage holds the storage configuration options.
+	Storage *NeonAPIRateLimitRedisStorage `json:"storage,omitempty" toml:"storage,omitempty" yaml:"storage,omitempty"`
+	// Tracing defines whether to trace the Redis commands, when tracing is enabled.
+	Tracing bool `json:"tracing,omitempty" toml:"tracing,omitempty" yaml:"tracing,omitempty"`
+}
+
+// SetDefaults sets the default values on a NeonAPIRateLimitRedis.
+func (r *NeonAPIRateLimitRedis) SetDefaults() {
+	r.Port = 6379
+	r.Database = 0
+	r.UseTls = false
+}
+
+// +k8s:deepcopy-gen=true
+
+// NeonAPIRateLimitScopes holds the token scopes configuration for NeonAPIRateLimit.
+type NeonAPIRateLimitScopes struct {
+	// ClaimName is the name of the API token claim holding the scopes.
+	ClaimName string `json:"claimName,omitempty" toml:"claimName,omitempty" yaml:"claimName,omitempty"`
+	// PrefixFilter is the set of scope prefixes considered for rate limit handling,
+	// which the configured scope names must start with.
+	// When empty, all the scopes are considered.
+	PrefixFilter []string `json:"prefixFilter,omitempty" toml:"prefixFilter,omitempty" yaml:"prefixFilter,omitempty"`
+	// ServiceScopeName is the name of the service level scope, which is not rate limited.
+	// It takes precedence over the other scopes.
+	ServiceScopeName string `json:"serviceScopeName,omitempty" toml:"serviceScopeName,omitempty" yaml:"serviceScopeName,omitempty"`
+	// RateScopeUnlimitedName is the name of the unlimited rate level scope.
+	// It takes precedence over the limited rate level scope.
+	RateScopeUnlimitedName string `json:"rateScopeUnlimitedName,omitempty" toml:"rateScopeUnlimitedName,omitempty" yaml:"rateScopeUnlimitedName,omitempty"`
+	// RateScopeLimitedName is the name of the limited rate level scope, which applies the token rate limit.
+	RateScopeLimitedName string `json:"rateScopeLimitedName,omitempty" toml:"rateScopeLimitedName,omitempty" yaml:"rateScopeLimitedName,omitempty"`
+}
+
+// SetDefaults sets the default values on a NeonAPIRateLimitScopes.
+func (r *NeonAPIRateLimitScopes) SetDefaults() {
+	r.PrefixFilter = make([]string, 0)
+}
+
+// +k8s:deepcopy-gen=true
+
+// NeonAPIRateLimit holds the rate limiting configuration for a given router.
+type NeonAPIRateLimit struct {
+	// Burst is the maximum number of requests allowed to arrive in the same arbitrarily small period of time.
+	// It defaults to 1000.
+	Burst int64 `json:"burst,omitempty" toml:"burst,omitempty" yaml:"burst,omitempty"`
+	// Rate is the number of requests allowed in a given period, when each request has a weight of 1.
+	// It defaults to 1000.
+	Rate int64 `json:"rate,omitempty" toml:"rate,omitempty" yaml:"rate,omitempty"`
+	// Period is the length of the rate limiting period in seconds.
+	// It defaults to 600.
+	Period int64 `json:"period,omitempty" toml:"period,omitempty" yaml:"period,omitempty"`
+	// Weight is the cost of a request against Rate and Burst.
+	// It defaults to 1.
+	Weight int64 `json:"weight,omitempty" toml:"weight,omitempty" yaml:"weight,omitempty"`
+	// ApplyTokenRateLimit defines whether to apply rate limiting to valid API tokens.
+	// When false, requests with a valid API token are not rate limited.
+	// It defaults to true.
+	ApplyTokenRateLimit bool `json:"applyTokenRateLimit,omitempty" toml:"applyTokenRateLimit,omitempty" yaml:"applyTokenRateLimit,omitempty"`
+	// TokenBurst is the maximum number of requests allowed to arrive in the same arbitrarily small period of time for a rate limited API token.
+	// It defaults to 1000.
+	TokenBurst int64 `json:"tokenBurst,omitempty" toml:"tokenBurst,omitempty" yaml:"tokenBurst,omitempty"`
+	// TokenRate is the number of requests allowed in a given period for a rate limited API token, when each request has a weight of 1.
+	// It defaults to 1000.
+	TokenRate int64 `json:"tokenRate,omitempty" toml:"tokenRate,omitempty" yaml:"tokenRate,omitempty"`
+	// TokenPeriod is the length of the rate limiting period in seconds for a rate limited API token.
+	// It defaults to 600.
+	TokenPeriod int64 `json:"tokenPeriod,omitempty" toml:"tokenPeriod,omitempty" yaml:"tokenPeriod,omitempty"`
+	// TokenWeight is the cost of a request against TokenRate and TokenBurst.
+	// It defaults to 1.
+	TokenWeight int64 `json:"tokenWeight,omitempty" toml:"tokenWeight,omitempty" yaml:"tokenWeight,omitempty"`
+	// TokenHeader is the header name to read the API token from.
+	TokenHeader string `json:"tokenHeader,omitempty" toml:"tokenHeader,omitempty" yaml:"tokenHeader,omitempty"`
+	// TokenQueryParam is the query parameter name to read the API token from.
+	TokenQueryParam string `json:"tokenQueryParam,omitempty" toml:"tokenQueryParam,omitempty" yaml:"tokenQueryParam,omitempty"`
+	// SourceCriterion defines what criterion is used to group requests as originating from a common source.
+	// It defaults to the request's remote address.
+	SourceCriterion *SourceCriterion `json:"sourceCriterion,omitempty" toml:"sourceCriterion,omitempty" yaml:"sourceCriterion,omitempty"`
+	// SourceRange defines the allowed IPs (or ranges of allowed IPs by using CIDR notation) that bypass rate limiting.
+	// It only applies when SourceCriterion uses the IPStrategy.
+	SourceRange []string `json:"sourceRange,omitempty" toml:"sourceRange,omitempty" yaml:"sourceRange,omitempty"`
+	// StrictRateLimit defines whether the requests rate limited by source, whose source cannot be determined,
+	// share a single rate limit instead of bypassing rate limiting: the public rate limit,
+	// or the token rate limit for a rate limited API token that cannot be prepared for storage.
+	// It defaults to false.
+	StrictRateLimit bool `json:"strictRateLimit,omitempty" toml:"strictRateLimit,omitempty" yaml:"strictRateLimit,omitempty"`
+	// RequestMethodsPassthrough defines the request methods that are not rate limited.
+	RequestMethodsPassthrough []string `json:"requestMethodsPassthrough,omitempty" toml:"requestMethodsPassthrough,omitempty" yaml:"requestMethodsPassthrough,omitempty"`
+	// Scopes holds the API token scopes configuration.
+	Scopes *NeonAPIRateLimitScopes `json:"scopes,omitempty" toml:"scopes,omitempty" yaml:"scopes,omitempty"`
+	// Redis holds the Redis configuration.
+	Redis *NeonAPIRateLimitRedis `json:"redis,omitempty" toml:"redis,omitempty" yaml:"redis,omitempty"`
+	// AuthService holds the authentication service configuration.
+	AuthService *NeonAPIRateLimitAuthService `json:"authService,omitempty" toml:"authService,omitempty" yaml:"authService,omitempty"`
+}
+
+// SetDefaults sets the default values on a NeonAPIRateLimit.
+func (r *NeonAPIRateLimit) SetDefaults() {
+	r.Burst = 1000
+	r.Rate = 1000
+	r.Period = 600
+	r.Weight = 1
+	r.ApplyTokenRateLimit = true
+	r.TokenBurst = 1000
+	r.TokenRate = 1000
+	r.TokenPeriod = 600
+	r.TokenWeight = 1
+	// SourceCriterion is left unset: a default IPStrategy would conflict with a configured
+	// RequestHeaderName or RequestHost, and the middleware falls back to the IPStrategy anyway.
+	scopes := &NeonAPIRateLimitScopes{}
+	scopes.SetDefaults()
+	r.Scopes = scopes
+	redis := &NeonAPIRateLimitRedis{}
+	redis.SetDefaults()
+	redisTls := &NeonAPIRateLimitRedisTls{}
+	redisTls.SetDefaults()
+	redis.Tls = redisTls
+	redisStorage := &NeonAPIRateLimitRedisStorage{}
+	redisStorage.SetDefaults()
+	redis.Storage = redisStorage
+	r.Redis = redis
+	authService := &NeonAPIRateLimitAuthService{}
+	authService.SetDefaults()
+	r.AuthService = authService
 }
 
 // +k8s:deepcopy-gen=true

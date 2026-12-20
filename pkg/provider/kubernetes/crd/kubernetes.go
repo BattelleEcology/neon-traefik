@@ -270,6 +270,12 @@ func (p *Provider) BuildConfiguration(ctx context.Context, client *Client) *dyna
 			continue
 		}
 
+		neonAPIRateLimit, err := createNeonAPIRateLimitMiddleware(ctxMid, client, middleware.Namespace, middleware.Spec.NeonAPIRateLimit)
+		if err != nil {
+			logger.Error().Err(err).Msg("Error while reading NeonAPIRateLimit middleware")
+			continue
+		}
+
 		retry, err := createRetryMiddleware(middleware.Spec.Retry)
 		if err != nil {
 			logger.Error().Err(err).Msg("Error while reading retry middleware")
@@ -310,6 +316,7 @@ func (p *Provider) BuildConfiguration(ctx context.Context, client *Client) *dyna
 			EncodedCharacters: middleware.Spec.EncodedCharacters,
 			Errors:            errorPage,
 			RateLimit:         rateLimit,
+			NeonAPIRateLimit:  neonAPIRateLimit,
 			RedirectRegex:     middleware.Spec.RedirectRegex,
 			RedirectScheme:    middleware.Spec.RedirectScheme,
 			BasicAuth:         basicAuth,
@@ -1201,6 +1208,300 @@ func loadRedisCredentials(namespace, secretName string, k8sClient *Client) (stri
 		return "", "", fmt.Errorf("secret '%s/%s' must contain both username and password keys", secret.Namespace, secret.Name)
 	}
 	return string(username), string(password), nil
+}
+
+func createNeonAPIRateLimitMiddleware(
+	ctx context.Context,
+	client *Client,
+	namespace string,
+	neonAPIRateLimit *traefikv1alpha1.NeonAPIRateLimit,
+) (*dynamic.NeonAPIRateLimit, error) {
+	if neonAPIRateLimit == nil {
+		return nil, nil
+	}
+	logger := log.Ctx(ctx).With().
+		Str(logs.MiddlewareType, "NeonAPIRateLimiterType").
+		Str("kubernetesNamespace", namespace).
+		Logger()
+	// For this middleware, only optionally pull additional configuration
+	// options from the secrets.
+	hasRedisUsernameSecret := false
+	hasRedisPasswordSecret := false
+	hasRedisStorageKeysetSecret := false
+	hasRedisTlsCaSecret := false
+	hasRedisTlsCertSecret := false
+	hasRedisTlsKeySecret := false
+	if neonAPIRateLimit.Redis != nil {
+		hasRedisUsernameSecret = neonAPIRateLimit.Redis.UsernameSecretKeyRef != nil &&
+			neonAPIRateLimit.Redis.UsernameSecretKeyRef.Name != "" &&
+			neonAPIRateLimit.Redis.UsernameSecretKeyRef.Key != ""
+		hasRedisPasswordSecret = neonAPIRateLimit.Redis.PasswordSecretKeyRef != nil &&
+			neonAPIRateLimit.Redis.PasswordSecretKeyRef.Name != "" &&
+			neonAPIRateLimit.Redis.PasswordSecretKeyRef.Key != ""
+		hasRedisStorageKeysetSecret = neonAPIRateLimit.Redis.Storage != nil &&
+			neonAPIRateLimit.Redis.Storage.KeysetSecretKeyRef != nil &&
+			neonAPIRateLimit.Redis.Storage.KeysetSecretKeyRef.Name != "" &&
+			neonAPIRateLimit.Redis.Storage.KeysetSecretKeyRef.Key != ""
+		hasRedisTlsCaSecret = neonAPIRateLimit.Redis.Tls != nil &&
+			neonAPIRateLimit.Redis.Tls.CaSecretKeyRef != nil &&
+			neonAPIRateLimit.Redis.Tls.CaSecretKeyRef.Name != "" &&
+			neonAPIRateLimit.Redis.Tls.CaSecretKeyRef.Key != ""
+		hasRedisTlsCertSecret = neonAPIRateLimit.Redis.Tls != nil &&
+			neonAPIRateLimit.Redis.Tls.CertSecretKeyRef != nil &&
+			neonAPIRateLimit.Redis.Tls.CertSecretKeyRef.Name != "" &&
+			neonAPIRateLimit.Redis.Tls.CertSecretKeyRef.Key != ""
+		hasRedisTlsKeySecret = neonAPIRateLimit.Redis.Tls != nil &&
+			neonAPIRateLimit.Redis.Tls.KeySecretKeyRef != nil &&
+			neonAPIRateLimit.Redis.Tls.KeySecretKeyRef.Name != "" &&
+			neonAPIRateLimit.Redis.Tls.KeySecretKeyRef.Key != ""
+	}
+	hasSecret := hasRedisUsernameSecret ||
+		hasRedisPasswordSecret ||
+		hasRedisStorageKeysetSecret ||
+		hasRedisTlsCaSecret ||
+		hasRedisTlsCertSecret ||
+		hasRedisTlsKeySecret
+	internalConfig := &dynamic.NeonAPIRateLimit{}
+	internalConfig.SetDefaults()
+	if err := copyNeonAPIRateLimit(neonAPIRateLimit, internalConfig); err != nil {
+		return nil, err
+	}
+	if !hasSecret {
+		return internalConfig, nil
+	}
+	if hasRedisUsernameSecret {
+		name := neonAPIRateLimit.Redis.UsernameSecretKeyRef.Name
+		key := neonAPIRateLimit.Redis.UsernameSecretKeyRef.Key
+		secret, ok, err := client.GetSecret(namespace, name)
+		if err != nil {
+			logger.Error().Err(err).Msgf("failed to fetch secret '%s/%s'", namespace, name)
+		} else if !ok {
+			logger.Error().Msgf("secret '%s/%s' not found", namespace, name)
+		} else if secret == nil {
+			logger.Error().Msgf("data for secret '%s/%s' must not be nil", namespace, name)
+		} else {
+			redisUsername, redisUsernameExists := secret.Data[key]
+			if redisUsernameExists {
+				internalConfig.Redis.Username = string(redisUsername)
+			}
+		}
+	}
+	if hasRedisPasswordSecret {
+		name := neonAPIRateLimit.Redis.PasswordSecretKeyRef.Name
+		key := neonAPIRateLimit.Redis.PasswordSecretKeyRef.Key
+		secret, ok, err := client.GetSecret(namespace, name)
+		if err != nil {
+			logger.Error().Err(err).Msgf("failed to fetch secret '%s/%s'", namespace, name)
+		} else if !ok {
+			logger.Error().Msgf("secret '%s/%s' not found", namespace, name)
+		} else if secret == nil {
+			logger.Error().Msgf("data for secret '%s/%s' must not be nil", namespace, name)
+		} else {
+			redisPassword, redisPasswordExists := secret.Data[key]
+			if redisPasswordExists {
+				internalConfig.Redis.Password = string(redisPassword)
+			}
+		}
+	}
+	if hasRedisStorageKeysetSecret {
+		name := neonAPIRateLimit.Redis.Storage.KeysetSecretKeyRef.Name
+		key := neonAPIRateLimit.Redis.Storage.KeysetSecretKeyRef.Key
+		secret, ok, err := client.GetSecret(namespace, name)
+		if err != nil {
+			logger.Error().Err(err).Msgf("failed to fetch secret '%s/%s'", namespace, name)
+		} else if !ok {
+			logger.Error().Msgf("secret '%s/%s' not found", namespace, name)
+		} else if secret == nil {
+			logger.Error().Msgf("data for secret '%s/%s' must not be nil", namespace, name)
+		} else {
+			redisStorageKeyset, redisStorageKeysetExists := secret.Data[key]
+			if redisStorageKeysetExists {
+				internalConfig.Redis.Storage.Keyset = string(redisStorageKeyset)
+			}
+		}
+	}
+	if hasRedisTlsCaSecret {
+		name := neonAPIRateLimit.Redis.Tls.CaSecretKeyRef.Name
+		key := neonAPIRateLimit.Redis.Tls.CaSecretKeyRef.Key
+		secret, ok, err := client.GetSecret(namespace, name)
+		if err != nil {
+			logger.Error().Err(err).Msgf("failed to fetch secret '%s/%s'", namespace, name)
+		} else if !ok {
+			logger.Error().Msgf("secret '%s/%s' not found", namespace, name)
+		} else if secret == nil {
+			logger.Error().Msgf("data for secret '%s/%s' must not be nil", namespace, name)
+		} else {
+			redisTlsCa, redisTlsCaExists := secret.Data[key]
+			if redisTlsCaExists {
+				internalConfig.Redis.Tls.Ca = string(redisTlsCa)
+			}
+		}
+	}
+	if hasRedisTlsCertSecret {
+		name := neonAPIRateLimit.Redis.Tls.CertSecretKeyRef.Name
+		key := neonAPIRateLimit.Redis.Tls.CertSecretKeyRef.Key
+		secret, ok, err := client.GetSecret(namespace, name)
+		if err != nil {
+			logger.Error().Err(err).Msgf("failed to fetch secret '%s/%s'", namespace, name)
+		} else if !ok {
+			logger.Error().Msgf("secret '%s/%s' not found", namespace, name)
+		} else if secret == nil {
+			logger.Error().Msgf("data for secret '%s/%s' must not be nil", namespace, name)
+		} else {
+			redisTlsCert, redisTlsCertExists := secret.Data[key]
+			if redisTlsCertExists {
+				internalConfig.Redis.Tls.Cert = string(redisTlsCert)
+			}
+		}
+	}
+	if hasRedisTlsKeySecret {
+		name := neonAPIRateLimit.Redis.Tls.KeySecretKeyRef.Name
+		key := neonAPIRateLimit.Redis.Tls.KeySecretKeyRef.Key
+		secret, ok, err := client.GetSecret(namespace, name)
+		if err != nil {
+			logger.Error().Err(err).Msgf("failed to fetch secret '%s/%s'", namespace, name)
+		} else if !ok {
+			logger.Error().Msgf("secret '%s/%s' not found", namespace, name)
+		} else if secret == nil {
+			logger.Error().Msgf("data for secret '%s/%s' must not be nil", namespace, name)
+		} else {
+			redisTlsKey, redisTlsKeyExists := secret.Data[key]
+			if redisTlsKeyExists {
+				internalConfig.Redis.Tls.Key = string(redisTlsKey)
+			}
+		}
+	}
+	return internalConfig, nil
+}
+
+func copyNeonAPIRateLimit(in *traefikv1alpha1.NeonAPIRateLimit, out *dynamic.NeonAPIRateLimit) error {
+	if in.Burst > 0 {
+		out.Burst = in.Burst
+	}
+	if in.Rate > 0 {
+		out.Rate = in.Rate
+	}
+	if in.Period > 0 {
+		out.Period = in.Period
+	}
+	if in.Weight > 0 {
+		out.Weight = in.Weight
+	}
+	if in.ApplyTokenRateLimit != nil {
+		out.ApplyTokenRateLimit = *in.ApplyTokenRateLimit
+	}
+	if in.TokenBurst > 0 {
+		out.TokenBurst = in.TokenBurst
+	}
+	if in.TokenRate > 0 {
+		out.TokenRate = in.TokenRate
+	}
+	if in.TokenPeriod > 0 {
+		out.TokenPeriod = in.TokenPeriod
+	}
+	if in.TokenWeight > 0 {
+		out.TokenWeight = in.TokenWeight
+	}
+	if in.TokenHeader != "" {
+		out.TokenHeader = in.TokenHeader
+	}
+	if in.TokenQueryParam != "" {
+		out.TokenQueryParam = in.TokenQueryParam
+	}
+	if len(in.SourceRange) > 0 {
+		out.SourceRange = in.SourceRange
+	}
+	out.StrictRateLimit = in.StrictRateLimit
+	if len(in.RequestMethodsPassthrough) > 0 {
+		out.RequestMethodsPassthrough = in.RequestMethodsPassthrough
+	}
+	if in.SourceCriterion != nil {
+		out.SourceCriterion = in.SourceCriterion.DeepCopy()
+	}
+	if in.Scopes != nil {
+		if in.Scopes.ClaimName != "" {
+			out.Scopes.ClaimName = in.Scopes.ClaimName
+		}
+		if len(in.Scopes.PrefixFilter) > 0 {
+			out.Scopes.PrefixFilter = in.Scopes.PrefixFilter
+		}
+		if in.Scopes.ServiceScopeName != "" {
+			out.Scopes.ServiceScopeName = in.Scopes.ServiceScopeName
+		}
+		if in.Scopes.RateScopeUnlimitedName != "" {
+			out.Scopes.RateScopeUnlimitedName = in.Scopes.RateScopeUnlimitedName
+		}
+		if in.Scopes.RateScopeLimitedName != "" {
+			out.Scopes.RateScopeLimitedName = in.Scopes.RateScopeLimitedName
+		}
+	}
+	if in.Redis != nil {
+		if in.Redis.Host != "" {
+			out.Redis.Host = in.Redis.Host
+		}
+		if in.Redis.Port > 0 {
+			out.Redis.Port = in.Redis.Port
+		}
+		if in.Redis.Database >= 0 {
+			out.Redis.Database = in.Redis.Database
+		}
+		if in.Redis.KeyPrefix != "" {
+			out.Redis.KeyPrefix = in.Redis.KeyPrefix
+		}
+		out.Redis.UseTls = in.Redis.UseTls
+		if in.Redis.Tls != nil {
+			if in.Redis.Tls.Verify != nil {
+				out.Redis.Tls.Verify = new(*in.Redis.Tls.Verify)
+			}
+			out.Redis.Tls.UseMTls = in.Redis.Tls.UseMTls
+		}
+		if in.Redis.Storage != nil {
+			out.Redis.Storage.Encrypt = in.Redis.Storage.Encrypt
+		}
+		out.Redis.Tracing = in.Redis.Tracing
+	}
+	if in.AuthService != nil {
+		if in.AuthService.ServiceUrl != "" {
+			out.AuthService.ServiceUrl = in.AuthService.ServiceUrl
+		}
+		if in.AuthService.TokenVerifyEndpoint != "" {
+			out.AuthService.TokenVerifyEndpoint = in.AuthService.TokenVerifyEndpoint
+		}
+		if in.AuthService.TokenHeader != "" {
+			out.AuthService.TokenHeader = in.AuthService.TokenHeader
+		}
+		out.AuthService.Tracing = in.AuthService.Tracing
+		if in.AuthService.Retry != nil {
+			if err := copyNeonAPIRateLimitRetry(in.AuthService.Retry, out.AuthService.Retry); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func copyNeonAPIRateLimitRetry(in *traefikv1alpha1.NeonAPIRateLimitRetry, out *dynamic.NeonAPIRateLimitRetry) error {
+	if in.MaxAttempts > 0 {
+		out.MaxAttempts = in.MaxAttempts
+	}
+	intervals := []struct {
+		name string
+		in   *intstr.IntOrString
+		out  *ptypes.Duration
+	}{
+		{name: "initialInterval", in: in.InitialInterval, out: &out.InitialInterval},
+		{name: "maxInterval", in: in.MaxInterval, out: &out.MaxInterval},
+		{name: "attemptTimeout", in: in.AttemptTimeout, out: &out.AttemptTimeout},
+	}
+	for _, interval := range intervals {
+		if interval.in == nil {
+			continue
+		}
+		if err := interval.out.Set(interval.in.String()); err != nil {
+			return fmt.Errorf("parsing retry %s: %w", interval.name, err)
+		}
+	}
+	return nil
 }
 
 func createRetryMiddleware(retry *traefikv1alpha1.Retry) (*dynamic.Retry, error) {

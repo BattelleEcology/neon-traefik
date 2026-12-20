@@ -1912,6 +1912,348 @@ spec:
                       type: string
                     type: array
                 type: object
+              neonAPIRateLimit:
+                description: NeonAPIRateLimit holds the rate limiting configuration
+                  for a given router.
+                properties:
+                  applyTokenRateLimit:
+                    description: |-
+                      ApplyTokenRateLimit defines whether to apply rate limiting to valid API tokens.
+                      When false, requests with a valid API token are not rate limited.
+                      It defaults to true.
+                    type: boolean
+                  authService:
+                    description: AuthService holds the authentication service configuration.
+                    properties:
+                      retry:
+                        description: Retry holds the retry configuration of the requests
+                          to the auth service.
+                        properties:
+                          attemptTimeout:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            description: |-
+                              AttemptTimeout is the maximum duration of each attempt, so that a slow attempt can be retried.
+                              It defaults to 0, which only bounds the attempts by the overall timeout.
+                              The value of attemptTimeout should be provided in seconds or as a valid duration format,
+                              see https://pkg.go.dev/time#ParseDuration.
+                            pattern: ^([0-9]+(ns|us|µs|ms|s|m|h)?)+$
+                            x-kubernetes-int-or-string: true
+                          initialInterval:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            description: |-
+                              InitialInterval is the wait time before the first retry, doubled for each following retry,
+                              with a random jitter of up to half of the wait time.
+                              It defaults to 100ms.
+                              The value of initialInterval should be provided in seconds or as a valid duration format,
+                              see https://pkg.go.dev/time#ParseDuration.
+                            pattern: ^([0-9]+(ns|us|µs|ms|s|m|h)?)+$
+                            x-kubernetes-int-or-string: true
+                          maxAttempts:
+                            description: |-
+                              MaxAttempts is the maximum number of attempts of a request, including the first one.
+                              It defaults to 4, and 1 disables the retries.
+                            minimum: 1
+                            type: integer
+                          maxInterval:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            description: |-
+                              MaxInterval is the maximum wait time between two attempts.
+                              A Retry-After response header delays the next attempt, and stops the retries when longer.
+                              It defaults to 5s.
+                              The value of maxInterval should be provided in seconds or as a valid duration format,
+                              see https://pkg.go.dev/time#ParseDuration.
+                            pattern: ^([0-9]+(ns|us|µs|ms|s|m|h)?)+$
+                            x-kubernetes-int-or-string: true
+                        type: object
+                      serviceUrl:
+                        description: ServiceUrl is the URL of the authentication service.
+                        type: string
+                      tokenHeader:
+                        description: TokenHeader is the header name used to pass the
+                          API token to the verification endpoint.
+                        type: string
+                      tokenVerifyEndpoint:
+                        description: TokenVerifyEndpoint is the path of the token
+                          verification endpoint.
+                        type: string
+                      tracing:
+                        description: Tracing defines whether to trace the requests
+                          to the auth service, when tracing is enabled.
+                        type: boolean
+                    type: object
+                  burst:
+                    description: |-
+                      Burst is the maximum number of requests allowed to arrive in the same arbitrarily small period of time.
+                      It defaults to 1000.
+                    format: int64
+                    type: integer
+                  period:
+                    description: |-
+                      Period is the length of the rate limiting period in seconds.
+                      It defaults to 600.
+                    format: int64
+                    type: integer
+                  rate:
+                    description: |-
+                      Rate is the number of requests allowed in a given period, when each request has a weight of 1.
+                      It defaults to 1000.
+                    format: int64
+                    type: integer
+                  redis:
+                    description: Redis holds the Redis configuration.
+                    properties:
+                      database:
+                        description: Database is the Redis database to connect to.
+                        type: integer
+                      host:
+                        description: Host is the Redis host to connect to.
+                        type: string
+                      keyPrefix:
+                        description: KeyPrefix is the prefix to assign to rate limiting
+                          state in Redis.
+                        type: string
+                      passwordSecretKeyRef:
+                        description: PasswordSecretKeyRef references the secret key
+                          holding the password of the Redis user to connect with.
+                        properties:
+                          key:
+                            description: Key is the name of the key in the secret
+                              to read from.
+                            type: string
+                          name:
+                            description: Name is the name of the secret.
+                            type: string
+                        type: object
+                      port:
+                        description: |-
+                          Port is the Redis port to connect to.
+                          It defaults to 6379.
+                        type: integer
+                      storage:
+                        description: Storage holds the storage configuration options.
+                        properties:
+                          encrypt:
+                            description: Encrypt defines whether to encrypt the API
+                              tokens used in the Redis keys.
+                            type: boolean
+                          keysetSecretKeyRef:
+                            description: |-
+                              KeysetSecretKeyRef references the secret key holding the Tink keyset in JSON.
+                              When empty, a random keyset is generated in memory and is not shared with other instances.
+                            properties:
+                              key:
+                                description: Key is the name of the key in the secret
+                                  to read from.
+                                type: string
+                              name:
+                                description: Name is the name of the secret.
+                                type: string
+                            type: object
+                        type: object
+                      tls:
+                        description: Tls holds the TLS configuration options.
+                        properties:
+                          caSecretKeyRef:
+                            description: CaSecretKeyRef references the secret key
+                              holding the certificate authority certificate.
+                            properties:
+                              key:
+                                description: Key is the name of the key in the secret
+                                  to read from.
+                                type: string
+                              name:
+                                description: Name is the name of the secret.
+                                type: string
+                            type: object
+                          certSecretKeyRef:
+                            description: CertSecretKeyRef references the secret key
+                              holding the client certificate used for mTLS.
+                            properties:
+                              key:
+                                description: Key is the name of the key in the secret
+                                  to read from.
+                                type: string
+                              name:
+                                description: Name is the name of the secret.
+                                type: string
+                            type: object
+                          keySecretKeyRef:
+                            description: KeySecretKeyRef references the secret key
+                              holding the client private key used for mTLS.
+                            properties:
+                              key:
+                                description: Key is the name of the key in the secret
+                                  to read from.
+                                type: string
+                              name:
+                                description: Name is the name of the secret.
+                                type: string
+                            type: object
+                          useMTls:
+                            description: UseMTls defines whether to present a client
+                              certificate to Redis.
+                            type: boolean
+                          verify:
+                            description: |-
+                              Verify defines whether to verify the Redis server certificate.
+                              It defaults to true when a CA is configured, false otherwise.
+                            type: boolean
+                        type: object
+                      tracing:
+                        description: Tracing defines whether to trace the Redis commands,
+                          when tracing is enabled.
+                        type: boolean
+                      useTls:
+                        description: UseTls defines whether to use TLS when connecting
+                          to Redis.
+                        type: boolean
+                      usernameSecretKeyRef:
+                        description: UsernameSecretKeyRef references the secret key
+                          holding the name of the Redis user to connect with.
+                        properties:
+                          key:
+                            description: Key is the name of the key in the secret
+                              to read from.
+                            type: string
+                          name:
+                            description: Name is the name of the secret.
+                            type: string
+                        type: object
+                    type: object
+                  requestMethodsPassthrough:
+                    description: RequestMethodsPassthrough defines the request methods
+                      that are not rate limited.
+                    items:
+                      type: string
+                    type: array
+                  scopes:
+                    description: Scopes holds the API token scopes configuration.
+                    properties:
+                      claimName:
+                        description: ClaimName is the name of the API token claim
+                          holding the scopes.
+                        type: string
+                      prefixFilter:
+                        description: |-
+                          PrefixFilter is the set of scope prefixes considered for rate limit handling,
+                          which the configured scope names must start with.
+                          When empty, all the scopes are considered.
+                        items:
+                          type: string
+                        type: array
+                      rateScopeLimitedName:
+                        description: RateScopeLimitedName is the name of the limited
+                          rate level scope, which applies the token rate limit.
+                        type: string
+                      rateScopeUnlimitedName:
+                        description: |-
+                          RateScopeUnlimitedName is the name of the unlimited rate level scope.
+                          It takes precedence over the limited rate level scope.
+                        type: string
+                      serviceScopeName:
+                        description: |-
+                          ServiceScopeName is the name of the service level scope, which is not rate limited.
+                          It takes precedence over the other scopes.
+                        type: string
+                    type: object
+                  sourceCriterion:
+                    description: |-
+                      SourceCriterion defines what criterion is used to group requests as originating from a common source.
+                      It defaults to the request's remote address.
+                    properties:
+                      ipStrategy:
+                        description: |-
+                          IPStrategy holds the IP strategy configuration used by Traefik to determine the client IP.
+                          More info: https://doc.traefik.io/traefik/v3.8/middlewares/http/ipallowlist/#ipstrategy
+                        properties:
+                          depth:
+                            description: Depth tells Traefik to use the X-Forwarded-For
+                              header and take the IP located at the depth position
+                              (starting from the right).
+                            minimum: 0
+                            type: integer
+                          excludedIPs:
+                            description: ExcludedIPs configures Traefik to scan the
+                              X-Forwarded-For header and select the first IP not in
+                              the list.
+                            items:
+                              type: string
+                            type: array
+                          ipv6Subnet:
+                            description: IPv6Subnet configures Traefik to consider
+                              all IPv6 addresses from the defined subnet as originating
+                              from the same IP. Applies to RemoteAddrStrategy and
+                              DepthStrategy.
+                            type: integer
+                        type: object
+                      requestHeaderName:
+                        description: RequestHeaderName defines the name of the header
+                          used to group incoming requests.
+                        type: string
+                      requestHost:
+                        description: RequestHost defines whether to consider the request
+                          Host as the source.
+                        type: boolean
+                    type: object
+                  sourceRange:
+                    description: |-
+                      SourceRange defines the allowed IPs (or ranges of allowed IPs by using CIDR notation) that bypass rate limiting.
+                      It only applies when SourceCriterion uses the IPStrategy.
+                    items:
+                      type: string
+                    type: array
+                  strictRateLimit:
+                    description: |-
+                      StrictRateLimit defines whether the requests rate limited by source, whose source cannot be determined,
+                      share a single rate limit instead of bypassing rate limiting: the public rate limit,
+                      or the token rate limit for a rate limited API token that cannot be prepared for storage.
+                      It defaults to false.
+                    type: boolean
+                  tokenBurst:
+                    description: |-
+                      TokenBurst is the maximum number of requests allowed to arrive in the same arbitrarily small period of time for a rate limited API token.
+                      It defaults to 1000.
+                    format: int64
+                    type: integer
+                  tokenHeader:
+                    description: TokenHeader is the header name to read the API token
+                      from.
+                    type: string
+                  tokenPeriod:
+                    description: |-
+                      TokenPeriod is the length of the rate limiting period in seconds for a rate limited API token.
+                      It defaults to 600.
+                    format: int64
+                    type: integer
+                  tokenQueryParam:
+                    description: TokenQueryParam is the query parameter name to read
+                      the API token from.
+                    type: string
+                  tokenRate:
+                    description: |-
+                      TokenRate is the number of requests allowed in a given period for a rate limited API token, when each request has a weight of 1.
+                      It defaults to 1000.
+                    format: int64
+                    type: integer
+                  tokenWeight:
+                    description: |-
+                      TokenWeight is the cost of a request against TokenRate and TokenBurst.
+                      It defaults to 1.
+                    format: int64
+                    type: integer
+                  weight:
+                    description: |-
+                      Weight is the cost of a request against Rate and Burst.
+                      It defaults to 1.
+                    format: int64
+                    type: integer
+                type: object
               passTLSClientCert:
                 description: |-
                   PassTLSClientCert holds the pass TLS client cert middleware configuration.
